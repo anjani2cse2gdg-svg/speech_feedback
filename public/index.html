@@ -409,7 +409,7 @@ footer a{color:var(--muted);font-size:14px}
     }
   }
   async function refreshHost(first){
-    var d=await hostApi('/host/results');
+    var d=await hostApi('/host-results');
     H.session=d.session;H.reviews=d.reviews||[];
     renderHost();
     if(first)showOnly('pHost');
@@ -503,7 +503,7 @@ footer a{color:var(--muted);font-size:14px}
     try{
       var d=await hostApi(path,'POST',body);
       H.session=d.session;
-      if(path==='/host/start'||path==='/host/next')H.reviews=[];
+      if(path==='/host-start'||path==='/host-next')H.reviews=[];
       notice('');renderHost();
     }catch(e){notice(e.message||'That did not work. Try again.')}
     btn.disabled=false;
@@ -525,12 +525,12 @@ footer a{color:var(--muted);font-size:14px}
     $('startBtn').addEventListener('click',function(){
       var name=$('speakerName').value.trim();
       if(!name){notice('Type the speaker name first.');$('speakerName').focus();return}
-      hostAction('/host/start',{speaker:name,size:parseInt($('classSize').value,10)||100},$('startBtn')).then(function(){$('speakerName').value=''});
+      hostAction('/host-start',{speaker:name,size:parseInt($('classSize').value,10)||100},$('startBtn')).then(function(){$('speakerName').value=''});
     });
-    $('closeBtn').addEventListener('click',function(){hostAction('/host/close',{},$('closeBtn'))});
+    $('closeBtn').addEventListener('click',function(){hostAction('/host-close',{},$('closeBtn'))});
     $('nextBtn').addEventListener('click',function(){
       $('copyBox').hidden=true;$('copyMsg').textContent='';
-      hostAction('/host/next',{},$('nextBtn'));
+      hostAction('/host-next',{},$('nextBtn'));
     });
     $('copyBtn').addEventListener('click',copySummary);
     $('trim').addEventListener('change',function(e){H.trim=e.target.checked;renderResults()});
