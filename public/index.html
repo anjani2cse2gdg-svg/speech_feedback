@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speech feedback</title>
+<meta name="description" content="Live peer feedback for class speeches.">
+<style>
+/* Layout idea: one narrow column, a status chip on top, one panel at a time. */
+:root{
+  --bg:#f3f5fa; --surface:#ffffff; --ink:#15203b; --muted:#5b6784; --line:#d9deeb;
+  --accent:#2c57e6; --accent-ink:#ffffff; --good:#17794f; --good-bg:#e3f4ec; --warn:#b4470d; --warn-bg:#fdeee3;
+  --display:"Bricolage Grotesque","Trebuchet MS","Segoe UI",system-ui,sans-serif;
+  --body:"DM Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0f1526; --surface:#18203a; --ink:#e9edf8; --muted:#9aa6c4; --line:#2b3558;
+    --accent:#7d9bff; --accent-ink:#0f1526; --good:#5fd39b; --good-bg:#163a2e; --warn:#ffa56b; --warn-bg:#3d2616;
+    color-scheme:dark;
+  }
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);padding:0 16px 48px}
+main{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding-top:20px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;line-height:1.2}
+h1{font-size:28px} h2{font-size:22px} h3{font-size:16px}
+p{margin:0}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+[hidden]{display:none!important}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:500}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
+.chip.open i{background:var(--good)}
+.chip.closed i{background:var(--warn)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:16px}
+.notice{border-radius:10px;padding:10px 14px;background:var(--warn-bg);color:var(--warn);font-size:15px}
+.notice.ok{background:var(--good-bg);color:var(--good)}
+.btn{border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:700;padding:12px 18px;cursor:pointer;min-height:46px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:6px;flex:1 1 180px}
+.card>.field{flex:none}
+.field label{font-weight:700;font-size:14px}
+.field input,.field textarea{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);width:100%}
+.field textarea{resize:vertical;min-height:64px}
+.speaker{font-family:var(--display);font-size:26px;font-weight:700;overflow-wrap:anywhere}
+.cat{display:flex;flex-direction:column;gap:6px}
+.cat-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cat-val{font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent);min-width:2ch;text-align:right}
+.scale{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.scale button{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:42px;padding:0;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+.scale button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 13px;cursor:pointer;font-size:15px}
+.tag.bad[aria-pressed="true"]{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);font-weight:700}
+.tag.good[aria-pressed="true"]{background:var(--good-bg);border-color:var(--good);color:var(--good);font-weight:700}
+.group-label{font-size:14px;font-weight:700;margin-bottom:8px}
+.progress{height:12px;border-radius:99px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.progress>div{height:100%;background:var(--accent);width:0;transition:width .3s}
+.big{font-family:var(--display);font-size:64px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.big small{font-size:22px;color:var(--muted);font-weight:600}
+.bars{display:flex;flex-direction:column;gap:12px}
+.bar-top{display:flex;justify-content:space-between;font-size:15px}
+.bar{height:10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);overflow:hidden;margin-top:4px}
+.bar>div{height:100%;background:var(--accent)}
+.bar.low>div{background:var(--warn)}
+.tagcount{display:flex;justify-content:space-between;gap:8px;padding:7px 12px;border-radius:8px;font-size:15px;font-variant-numeric:tabular-nums}
+.tagcount.bad{background:var(--warn-bg);color:var(--warn)}
+.tagcount.good{background:var(--good-bg);color:var(--good)}
+.list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.list li{border-left:3px solid var(--line);padding:2px 0 2px 12px;overflow-wrap:anywhere}
+.check{display:flex;gap:8px;align-items:center;font-size:15px}
+.check input{width:20px;height:20px}
+textarea.copybox{width:100%;min-height:150px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}
+footer{text-align:center}
+footer a{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Speech feedback</h1>
+      <p class="muted small">Soft skills lab. Results show no names.</p>
+    </div>
+    <span class="chip" id="status"><i></i><span id="statusText">Connecting</span></span>
+  </header>
+
+  <div class="notice" id="notice" role="status" hidden></div>
+
+  <section class="card" id="pConnect">
+    <h2 id="connectTitle">Connecting</h2>
+    <p class="muted" id="connectText">Loading the class session.</p>
+  </section>
+
+  <section class="card" id="pWait" hidden>
+    <h2>Waiting for the next speaker</h2>
+    <p class="muted">Keep this page open. The review form appears here as soon as the host starts voting.</p>
+  </section>
+
+  <section class="card" id="pClosed" hidden>
+    <h2>Voting is closed</h2>
+    <p class="muted">Thank you for your feedback. The next speaker will appear here.</p>
+  </section>
+
+  <section class="card" id="pForm" hidden>
+    <div>
+      <p class="muted small">Now speaking</p>
+      <p class="speaker" id="fSpeaker"></p>
+    </div>
+    <div class="field" id="codeField" hidden>
+      <label for="code">Class code</label>
+      <input id="code" type="text" autocomplete="off" maxlength="40" placeholder="Ask your teacher for the code">
+    </div>
+    <div id="cats" style="display:flex;flex-direction:column;gap:18px"></div>
+    <div>
+      <p class="group-label">Needs work (tick any)</p>
+      <div class="tags" id="tagsBad"></div>
+    </div>
+    <div>
+      <p class="group-label">Went well (tick any)</p>
+      <div class="tags" id="tagsGood"></div>
+    </div>
+    <div class="field">
+      <label for="good">One thing they did well</label>
+      <textarea id="good" maxlength="140" placeholder="For example: your example about exams was clear"></textarea>
+    </div>
+    <div class="field">
+      <label for="improve">One thing to improve</label>
+      <textarea id="improve" maxlength="140" placeholder="For example: slow down in the middle and speak louder"></textarea>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="btn" id="send" type="button" disabled>Send review</button>
+      <p class="muted small" id="sendHint"></p>
+    </div>
+  </section>
+
+  <section class="card" id="pLogin" hidden>
+    <h2>Host login</h2>
+    <div class="field">
+      <label for="hostPw">Host password</label>
+      <input id="hostPw" type="password" autocomplete="current-password">
+    </div>
+    <button class="btn" id="loginBtn" type="button">Open host controls</button>
+    <p class="muted small" id="loginMsg"></p>
+  </section>
+
+  <section id="pHost" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <div>
+        <p class="muted small" id="hStatus">Round 0</p>
+        <p class="speaker" id="hSpeaker">No speaker yet</p>
+      </div>
+
+      <div id="hWaiting" class="row">
+        <div class="field">
+          <label for="speakerName">Speaker name</label>
+          <input id="speakerName" type="text" maxlength="60" autocomplete="off" placeholder="Name of the person speaking">
+        </div>
+        <div class="field" style="flex:0 1 110px">
+          <label for="classSize">Class size</label>
+          <input id="classSize" type="number" min="1" max="1000" value="100">
+        </div>
+        <button class="btn" id="startBtn" type="button" style="flex:1 1 100%">Start voting</button>
+      </div>
+
+      <div id="hOpen" hidden style="display:flex;flex-direction:column;gap:12px">
+        <p><b id="hCount">0</b> <span class="muted" id="hOf">of 100 reviews in</span></p>
+        <div class="progress" aria-hidden="true"><div id="hBar"></div></div>
+        <button class="btn" id="closeBtn" type="button">Close voting and show results</button>
+      </div>
+    </div>
+
+    <div class="card" id="hResults" hidden>
+      <h2>Results</h2>
+      <div id="noReviews" class="muted" hidden>No reviews were sent for this speaker.</div>
+      <div id="resBody" style="display:flex;flex-direction:column;gap:20px">
+        <div style="display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap">
+          <div class="big"><span id="overall">0.0</span> <small>/ 10</small></div>
+          <p class="muted" id="overallNote"></p>
+        </div>
+        <label class="check"><input type="checkbox" id="trim"> Ignore the highest and lowest review (needs 5 or more)</label>
+        <div>
+          <h3 style="margin-bottom:10px">By skill</h3>
+          <div class="bars" id="catBars"></div>
+        </div>
+        <div>
+          <h3 style="margin-bottom:10px">Most ticked tags</h3>
+          <div style="display:flex;flex-direction:column;gap:6px" id="tagList"></div>
+        </div>
+        <div>
+          <h3 style="margin-bottom:10px">Did well</h3>
+          <ul class="list" id="goodList"></ul>
+        </div>
+        <div>
+          <h3 style="margin-bottom:10px">To improve</h3>
+          <ul class="list" id="improveList"></ul>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button class="btn ghost" id="copyBtn" type="button">Copy summary for the speaker</button>
+          <textarea class="copybox" id="copyBox" readonly hidden aria-label="Summary text"></textarea>
+          <p class="muted small" id="copyMsg"></p>
+        </div>
+      </div>
+      <button class="btn" id="nextBtn" type="button">Next speaker (clears all reviews)</button>
+    </div>
+  </section>
+
+  <footer id="foot"><a href="#host" id="hostLink">Host login</a></footer>
+</main>
+
+<script>
+(function(){
+  var CATS=[
+    {k:'voice',n:'Voice and clarity',h:'Volume, tone, easy to hear'},
+    {k:'content',n:'Content',h:'Ideas, structure, examples'},
+    {k:'confidence',n:'Confidence',h:'Body language, staying calm'},
+    {k:'pace',n:'Pace and pauses',h:'Speed, pauses, filler words'},
+    {k:'eye',n:'Eye contact',h:'Looking at the audience'}
+  ];
+  var BAD=['Voice too low','Too fast','Too slow','Long pauses','Filler words (um, uh)','Reading from notes','Little eye contact','Nervous body language'];
+  var GOOD=['Clear voice','Strong opening','Great example','Confident','Good eye contact','Well structured'];
+
+  var IS_HOST=location.hash==='#host';
+  var $=function(id){return document.getElementById(id)};
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function mean(a){return a.length?a.reduce(function(s,x){return s+x},0)/a.length:0}
+  function f1(n){return (Math.round(n*10)/10).toFixed(1)}
+  function clean(s){return String(s==null?'':s).trim().slice(0,140)}
+
+  /* ---------- small helpers: storage and api ---------- */
+  function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+  function ssGet(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
+  function ssSet(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}
+  function newToken(){
+    try{ if(crypto.randomUUID) return crypto.randomUUID().replace(/-/g,'') }catch(e){}
+    var s='';for(var i=0;i<32;i++)s+=Math.floor(Math.random()*16).toString(16);return s;
+  }
+  async function api(path,opts){
+    var r=await fetch('/api'+path,opts);
+    var j=await r.json().catch(function(){return {}});
+    if(!r.ok){var e=new Error(j.error||'Request failed');e.status=r.status;throw e}
+    return j;
+  }
+
+  var noticeTimer=null;
+  function notice(msg,kind){
+    var n=$('notice');
+    if(!msg){n.hidden=true;return}
+    n.textContent=msg;n.className='notice'+(kind==='ok'?' ok':'');n.hidden=false;
+    clearTimeout(noticeTimer);
+    if(kind==='ok')noticeTimer=setTimeout(function(){n.hidden=true},4000);
+  }
+  function setStatus(phase,offline){
+    $('status').className='chip'+(phase==='open'?' open':phase==='closed'?' closed':'');
+    $('statusText').textContent=offline?'Reconnecting':!phase?'Connecting':phase==='open'?'Voting open':phase==='closed'?'Voting closed':'Waiting';
+  }
+  function showOnly(id){
+    ['pConnect','pWait','pClosed','pForm','pLogin','pHost'].forEach(function(p){$(p).hidden=(p!==id)});
+  }
+
+  /* ============================================================
+     STUDENT
+     ============================================================ */
+  var S={token:'',scores:{},tags:[],good:'',improve:'',round:-1,sent:false,code:''};
+  var session=null,sending=false;
+
+  function saveS(){lsSet('sf_state',JSON.stringify(S))}
+  function missing(){return CATS.filter(function(c){return !S.scores[c.k]}).length}
+
+  function buildForm(){
+    CATS.forEach(function(c){
+      var wrap=el('div','cat');
+      var head=el('div','cat-head');
+      var left=el('div');
+      left.appendChild(el('b',null,c.n));
+      left.appendChild(el('div','muted small',c.h));
+      var val=el('span','cat-val','–');val.id='val-'+c.k;
+      head.appendChild(left);head.appendChild(val);
+      var scale=el('div','scale');scale.setAttribute('role','group');scale.setAttribute('aria-label',c.n+' score out of 10');
+      for(var i=1;i<=10;i++){
+        (function(i){
+          var b=el('button',null,String(i));b.type='button';b.id='s-'+c.k+'-'+i;b.setAttribute('aria-pressed','false');
+          b.addEventListener('click',function(){S.scores[c.k]=i;paintScores();updateSend();saveS()});
+          scale.appendChild(b);
+        })(i);
+      }
+      wrap.appendChild(head);wrap.appendChild(scale);$('cats').appendChild(wrap);
+    });
+    function tagBtn(t,kind,host){
+      var b=el('button','tag '+kind,t);b.type='button';b.setAttribute('aria-pressed','false');b.dataset.tag=t;
+      b.addEventListener('click',function(){
+        var i=S.tags.indexOf(t);
+        if(i<0)S.tags.push(t);else S.tags.splice(i,1);
+        paintTags();saveS();
+      });
+      host.appendChild(b);
+    }
+    BAD.forEach(function(t){tagBtn(t,'bad',$('tagsBad'))});
+    GOOD.forEach(function(t){tagBtn(t,'good',$('tagsGood'))});
+    $('good').addEventListener('input',function(e){S.good=e.target.value;saveS()});
+    $('improve').addEventListener('input',function(e){S.improve=e.target.value;saveS()});
+    $('code').addEventListener('input',function(e){S.code=e.target.value;saveS();updateSend()});
+    $('send').addEventListener('click',submit);
+  }
+  function paintScores(){
+    CATS.forEach(function(c){
+      var v=S.scores[c.k]||0;
+      $('val-'+c.k).textContent=v?String(v):'–';
+      for(var i=1;i<=10;i++)$('s-'+c.k+'-'+i).setAttribute('aria-pressed',i===v?'true':'false');
+    });
+  }
+  function paintTags(){
+    document.querySelectorAll('.tag').forEach(function(b){
+      b.setAttribute('aria-pressed',S.tags.indexOf(b.dataset.tag)>=0?'true':'false');
+    });
+  }
+  function paintForm(){
+    paintScores();paintTags();
+    $('good').value=S.good||'';$('improve').value=S.improve||'';$('code').value=S.code||'';
+  }
+  function resetForm(){S.scores={};S.tags=[];S.good='';S.improve='';S.sent=false;paintForm();saveS()}
+
+  function updateSend(){
+    var b=$('send'),h=$('sendHint');
+    var needCode=session&&session.needsCode&&!S.code.trim();
+    b.disabled=sending||!session||session.phase!=='open'||missing()>0||needCode;
+    b.textContent=S.sent?'Update my review':'Send review';
+    var m=missing();
+    if(m>0)h.textContent='Give a score to '+m+' more '+(m===1?'skill':'skills')+' to send.';
+    else if(needCode)h.textContent='Type the class code to send.';
+    else if(S.sent)h.textContent='Sent. You can change it until the host closes voting.';
+    else h.textContent='Results show no names.';
+  }
+  async function submit(){
+    if($('send').disabled)return;
+    sending=true;updateSend();
+    try{
+      await api('/review',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({token:S.token,code:S.code,round:session.round,scores:S.scores,tags:S.tags,good:clean(S.good),improve:clean(S.improve)})});
+      S.sent=true;saveS();notice('Review sent. Thank you.','ok');
+    }catch(e){
+      notice(e.message||'Could not send. Check your connection and try again.');
+    }
+    sending=false;updateSend();
+  }
+
+  function renderStudent(){
+    if(!session)return;
+    $('codeField').hidden=!session.needsCode;
+    if(session.round!==S.round){S.round=session.round;resetForm()}
+    if(session.phase==='open'){
+      showOnly('pForm');$('fSpeaker').textContent=session.speaker||'';
+    }else showOnly(session.phase==='closed'?'pClosed':'pWait');
+    setStatus(session.phase,false);
+    updateSend();
+  }
+  var failures=0;
+  async function pollState(){
+    try{
+      session=await api('/state');failures=0;notice('');renderStudent();
+    }catch(e){
+      failures++;
+      if(!session){$('connectTitle').textContent='Cannot reach the class session';$('connectText').textContent='Check your internet connection. This page will keep trying.';}
+      setStatus(session&&session.phase,true);
+    }
+    setTimeout(pollState,(document.hidden?8000:2500)+Math.floor(Math.random()*1000));
+  }
+  function startStudent(){
+    var saved=null;try{saved=JSON.parse(lsGet('sf_state')||'null')}catch(e){}
+    if(saved&&typeof saved==='object')Object.keys(S).forEach(function(k){if(saved[k]!==undefined)S[k]=saved[k]});
+    if(!S.token){S.token=newToken();}
+    saveS();
+    buildForm();paintForm();
+    pollState();
+  }
+
+  /* ============================================================
+     HOST
+     ============================================================ */
+  var H={key:'',session:null,reviews:[],trim:false};
+  var lastSummary='';
+
+  function hostApi(path,method,body){
+    var opts={method:method||'GET',headers:{'x-host-key':H.key}};
+    if(body){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body)}
+    return api(path,opts);
+  }
+  async function hostLogin(){
+    var pw=$('hostPw').value;
+    if(!pw){$('loginMsg').textContent='Type the host password.';return}
+    H.key=pw;
+    try{
+      await refreshHost(true);
+      ssSet('sf_hk',pw);
+      pollHost();
+    }catch(e){
+      H.key='';
+      $('loginMsg').textContent=e.status===401?'That password is not correct.':'Could not connect. Try again.';
+    }
+  }
+  async function refreshHost(first){
+    var d=await hostApi('/host/results');
+    H.session=d.session;H.reviews=d.reviews||[];
+    renderHost();
+    if(first)showOnly('pHost');
+  }
+  var hostFail=0;
+  async function pollHost(){
+    try{await refreshHost(false);hostFail=0}catch(e){
+      hostFail++;
+      if(e.status===401){ssSet('sf_hk','');showOnly('pLogin');return}
+      setStatus(H.session&&H.session.phase,true);
+    }
+    setTimeout(pollHost,2500);
+  }
+  function renderHost(){
+    var s=H.session;if(!s)return;
+    setStatus(s.phase,false);
+    var ph=s.phase;
+    $('hStatus').textContent='Round '+s.round+(ph==='open'?' · Voting open':ph==='closed'?' · Voting closed':' · Ready');
+    $('hSpeaker').textContent=s.speaker||'No speaker yet';
+    $('hWaiting').hidden=(ph!=='waiting');
+    $('hOpen').hidden=(ph!=='open');
+    $('hResults').hidden=(ph!=='closed');
+    if(ph==='open'){
+      var n=H.reviews.length,size=s.size||100;
+      $('hCount').textContent=String(n);
+      $('hOf').textContent='of '+size+' reviews in';
+      $('hBar').style.width=Math.min(100,Math.round(n/size*100))+'%';
+    }
+    if(ph==='closed')renderResults();
+  }
+  function compute(){
+    var rows=H.reviews.map(function(r){
+      var vals=CATS.map(function(c){return Number(r.scores&&r.scores[c.k])});
+      return {r:r,vals:vals,avg:mean(vals)};
+    }).filter(function(x){return x.vals.every(function(v){return v>=1&&v<=10})});
+    var sorted=rows.slice().sort(function(a,b){return a.avg-b.avg});
+    var used=(H.trim&&sorted.length>=5)?sorted.slice(1,-1):sorted;
+    return {rows:rows,used:used,
+      overall:mean(used.map(function(x){return x.avg})),
+      cats:CATS.map(function(c,i){return mean(used.map(function(x){return x.vals[i]}))})};
+  }
+  function tagCounts(rows){
+    var m={};
+    rows.forEach(function(x){(Array.isArray(x.r.tags)?x.r.tags:[]).forEach(function(t){
+      if(BAD.indexOf(t)>=0||GOOD.indexOf(t)>=0)m[t]=(m[t]||0)+1;
+    })});
+    return Object.keys(m).map(function(t){return {t:t,n:m[t],bad:BAD.indexOf(t)>=0}}).sort(function(a,b){return b.n-a.n});
+  }
+  function comments(rows,key){return rows.map(function(x){return clean(x.r[key])}).filter(Boolean)}
+  function fillList(ul,items){
+    ul.textContent='';
+    if(!items.length){ul.appendChild(el('li','muted','No comments.'));return}
+    items.forEach(function(t){ul.appendChild(el('li',null,t))});
+  }
+  function renderResults(){
+    var c=compute();
+    $('noReviews').hidden=c.rows.length>0;
+    $('resBody').hidden=c.rows.length===0;
+    $('trim').checked=!!H.trim;
+    if(!c.rows.length){lastSummary='';return}
+    $('overall').textContent=f1(c.overall);
+    var note=c.rows.length+' '+(c.rows.length===1?'review':'reviews');
+    if(c.used.length!==c.rows.length)note+=' (highest and lowest left out)';
+    $('overallNote').textContent=note;
+    var bars=$('catBars');bars.textContent='';
+    CATS.forEach(function(cat,i){
+      var v=c.cats[i];
+      var wrap=el('div'),top=el('div','bar-top');
+      top.appendChild(el('span',null,cat.n));top.appendChild(el('b',null,f1(v)));
+      var bar=el('div','bar'+(v<6?' low':'')),fill=el('div');fill.style.width=(v*10)+'%';bar.appendChild(fill);
+      wrap.appendChild(top);wrap.appendChild(bar);bars.appendChild(wrap);
+    });
+    var tc=tagCounts(c.rows),tl=$('tagList');tl.textContent='';
+    if(!tc.length)tl.appendChild(el('p','muted small','No tags were ticked.'));
+    tc.forEach(function(x){
+      var row=el('div','tagcount '+(x.bad?'bad':'good'));
+      row.appendChild(el('span',null,x.t));row.appendChild(el('b',null,String(x.n)));tl.appendChild(row);
+    });
+    var g=comments(c.rows,'good'),im=comments(c.rows,'improve');
+    fillList($('goodList'),g);fillList($('improveList'),im);
+    var L=['Speech feedback for '+(H.session.speaker||'the speaker'),
+      'Overall: '+f1(c.overall)+' / 10 from '+c.rows.length+' reviews',''];
+    CATS.forEach(function(cat,i){L.push(cat.n+': '+f1(c.cats[i])+' / 10')});
+    if(tc.length){L.push('');L.push('Most ticked tags:');tc.slice(0,6).forEach(function(x){L.push('- '+x.t+' ('+x.n+')')})}
+    if(g.length){L.push('');L.push('Did well:');g.forEach(function(t){L.push('- '+t)})}
+    if(im.length){L.push('');L.push('To improve:');im.forEach(function(t){L.push('- '+t)})}
+    lastSummary=L.join('\n');
+  }
+  async function hostAction(path,body,btn){
+    btn.disabled=true;
+    try{
+      var d=await hostApi(path,'POST',body);
+      H.session=d.session;
+      if(path==='/host/start'||path==='/host/next')H.reviews=[];
+      notice('');renderHost();
+    }catch(e){notice(e.message||'That did not work. Try again.')}
+    btn.disabled=false;
+  }
+  async function copySummary(){
+    var box=$('copyBox'),m=$('copyMsg');
+    if(!lastSummary)return;
+    box.value=lastSummary;
+    try{
+      await navigator.clipboard.writeText(lastSummary);
+      m.textContent='Copied. Paste it into a chat or message to the speaker.';
+    }catch(e){
+      box.hidden=false;box.focus();box.select();
+      m.textContent='Copy was blocked here. Select the text above and copy it.';
+    }
+  }
+  function startHost(){
+    $('foot').hidden=true;
+    $('startBtn').addEventListener('click',function(){
+      var name=$('speakerName').value.trim();
+      if(!name){notice('Type the speaker name first.');$('speakerName').focus();return}
+      hostAction('/host/start',{speaker:name,size:parseInt($('classSize').value,10)||100},$('startBtn')).then(function(){$('speakerName').value=''});
+    });
+    $('closeBtn').addEventListener('click',function(){hostAction('/host/close',{},$('closeBtn'))});
+    $('nextBtn').addEventListener('click',function(){
+      $('copyBox').hidden=true;$('copyMsg').textContent='';
+      hostAction('/host/next',{},$('nextBtn'));
+    });
+    $('copyBtn').addEventListener('click',copySummary);
+    $('trim').addEventListener('change',function(e){H.trim=e.target.checked;renderResults()});
+    $('loginBtn').addEventListener('click',hostLogin);
+    $('hostPw').addEventListener('keydown',function(e){if(e.key==='Enter')hostLogin()});
+    var saved=ssGet('sf_hk');
+    if(saved){
+      H.key=saved;
+      refreshHost(true).then(pollHost).catch(function(){H.key='';showOnly('pLogin')});
+    }else showOnly('pLogin');
+  }
+
+  window.addEventListener('hashchange',function(){location.reload()});
+  if(IS_HOST)startHost();else startStudent();
+})();
+</script>
+</body>
+</html>
